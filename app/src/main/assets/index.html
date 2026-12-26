@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ax Link Receiver</title>
+  <style>
+    :root {
+      --bg: #0f1115; --surface: #181b22; --surface-hover: #1f242d;
+      --border: #2a303c; --text: #eef1f5; --muted: #98a2b3;
+      --accent: #4f8cff; --danger: #ef4444; --ok: #22c55e; --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; }
+    header { position: sticky; top: 0; z-index: 10; background: rgba(15,17,21,0.94); border-bottom: 1px solid var(--border); padding: 12px 16px; }
+    .brand-banner { display: block; width: min(100%, 512px); height: auto; margin: 0 auto 10px; }
+    .top-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    h1 { font-size: 1.1rem; margin: 0; font-weight: 600; }
+    .count { font-size: 0.85rem; color: var(--muted); }
+    .controls { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .add-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
+    input, textarea { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: #0d1016; color: var(--text); font-size: 0.9rem; outline: none; }
+    textarea { font-family: ui-monospace, monospace; font-size: 0.8rem; min-height: 100px; resize: vertical; }
+    button { padding: 9px 13px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 0.88rem; cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.danger { background: transparent; border-color: var(--danger); color: var(--danger); }
+    main { padding: 14px; }
+    #status { font-size: 0.84rem; color: var(--muted); margin-bottom: 10px; min-height: 1.2em; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; cursor: pointer; }
+    .thumb { width: 100%; height: 140px; object-fit: cover; background: #12151b; display: block; }
+    .card-body { padding: 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .card-meta { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); }
+    .badge { color: var(--ok); font-weight: 600; }
+    .card-title { font-size: 0.96rem; font-weight: 600; margin: 0; }
+    .card-desc { font-size: 0.82rem; color: var(--muted); margin: 0; }
+    .card-url { font-size: 0.74rem; color: var(--accent); word-break: break-all; margin-top: auto; }
+    .pager { display: flex; justify-content: center; gap: 10px; margin-top: 18px; }
+    dialog { width: min(720px, 95vw); max-height: 90vh; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); padding: 0; overflow: hidden; }
+    dialog::backdrop { background: rgba(0,0,0,0.72); }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); gap: 8px; flex-wrap: wrap; }
+    .modal-body { padding: 14px; overflow-y: auto; max-height: calc(90vh - 64px); }
+    label { display: block; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; margin: 10px 0 4px; }
+    pre { background: #0d1016; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 0.78rem; overflow-x: auto; white-space: pre-wrap; word-break: break-word; margin: 0; }
+    .empty { text-align: center; color: var(--muted); padding: 36px 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <img class="brand-banner" src="file:///android_res/drawable/ax_brand_banner.png" alt="Ax Link Receiver" />
+    <div class="top-row">
+      <h1>Ax Link Receiver</h1>
+      <span class="count" id="totalCount">0 saved</span>
+    </div>
+    <div class="controls">
+      <input type="search" id="searchInput" placeholder="Search title, URL, og:*, twitter:*, meta..." />
+      <button id="refreshBtn">Refresh</button>
+    </div>
+    <form class="add-row" id="addForm">
+      <input type="url" id="urlInput" placeholder="https://example.com" required />
+      <button type="submit" class="primary" id="addBtn">Scrape &amp; Save</button>
+    </form>
+  </header>
+
+  <main>
+    <div id="status"></div>
+    <div class="grid" id="grid"></div>
+    <div class="pager">
+      <button id="prevBtn">Previous</button>
+      <button id="nextBtn">Next</button>
+    </div>
+  </main>
+
+  <dialog id="detailDialog">
+    <div class="modal-head">
+      <strong id="modalTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:45%;">Details</strong>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" id="rescrapeBtn">Re-scrape</button>
+        <button type="button" id="editBtn">Edit</button>
+        <button type="button" class="danger" id="deleteBtn">Delete</button>
+        <button type="button" id="closeBtn">Close</button>
+      </div>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </dialog>
+
+  <script>
+    const LIMIT = 24;
+    let offset = 0;
+    let total = 0;
+    let currentRecord = null;
+    const grid = document.getElementById("grid");
+    const statusEl = document.getElementById("status");
+    const dialog = document.getElementById("detailDialog");
+    const modalBody = document.getElementById("modalBody");
+    const editBtn = document.getElementById("editBtn");
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    }
+
+    function loadItems() {
+      const q = document.getElementById("searchInput").value.trim();
+      const data = JSON.parse(window.AxBridge.listUrls(q, LIMIT, offset));
+      if (data.error) { statusEl.textContent = data.error; return; }
+      total = data.total || 0;
+      document.getElementById("totalCount").textContent = `${total} saved`;
+      statusEl.textContent = q ? `Showing ${data.items.length} of ${total} matching "${q}"` : "";
+      if (!data.items.length) {
+        grid.innerHTML = `<div class="empty" style="grid-column:1/-1;">No bookmarks saved yet.</div>`;
+      } else {
+        grid.innerHTML = data.items.map(item => `
+          <article class="card" data-id="${item.id}">
+            ${item.image ? `<img class="thumb" src="${esc(item.image)}" alt="" onerror="this.remove()" />` : ""}
+            <div class="card-body">
+              <div class="card-meta"><span>${esc(item.site_name || "")}</span><span class="badge">${item.status_code}</span></div>
+              <h2 class="card-title">${esc(item.title)}</h2>
+              ${item.description ? `<p class="card-desc">${esc(item.description)}</p>` : ""}
+              <div class="card-url">${esc(item.final_url)}</div>
+            </div>
+          </article>
+        `).join("");
+      }
+      document.getElementById("prevBtn").disabled = offset <= 0;
+      document.getElementById("nextBtn").disabled = offset + LIMIT >= total;
+    }
+
+    function renderDetail(d) {
+      editBtn.textContent = "Edit";
+      document.getElementById("modalTitle").textContent = d.title || d.final_url;
+      modalBody.innerHTML = `
+        <h3>URL</h3><pre>${esc(d.final_url)}</pre>
+        <h3>Open Graph</h3><pre>${esc(JSON.stringify(d.open_graph, null, 2))}</pre>
+        <h3>Twitter</h3><pre>${esc(JSON.stringify(d.twitter, null, 2))}</pre>
+        <h3>Meta Tags</h3><pre>${esc(JSON.stringify(d.meta, null, 2))}</pre>
+        <h3>Links</h3><pre>${esc(JSON.stringify(d.links, null, 2))}</pre>
+        <h3>JSON-LD</h3><pre>${esc(JSON.stringify(d.json_ld, null, 2))}</pre>
+      `;
+    }
+
+    function renderEdit(d) {
+      editBtn.textContent = "Cancel";
+      modalBody.innerHTML = `
+        <form id="editForm">
+          <label>Title</label><input id="eTitle" value="${esc(d.title || "")}" />
+          <label>Final URL</label><input id="eFinalUrl" value="${esc(d.final_url)}" required />
+          <label>Open Graph (JSON)</label><textarea id="eOg">${esc(JSON.stringify(d.open_graph || {}, null, 2))}</textarea>
+          <label>Meta Tags (JSON)</label><textarea id="eMeta">${esc(JSON.stringify(d.meta || {}, null, 2))}</textarea>
+          <div style="margin-top:12px;text-align:right;"><button type="submit" class="primary">Save</button></div>
+        </form>
+      `;
+      document.getElementById("editForm").onsubmit = (e) => {
+        e.preventDefault();
+        try {
+          const patch = {
+            title: document.getElementById("eTitle").value.trim() || null,
+            final_url: document.getElementById("eFinalUrl").value.trim(),
+            open_graph: JSON.parse(document.getElementById("eOg").value),
+            meta: JSON.parse(document.getElementById("eMeta").value),
+          };
+          const res = JSON.parse(window.AxBridge.updateUrl(d.id, JSON.stringify(patch)));
+          if (res.error) throw new Error(res.error);
+          currentRecord = res;
+          renderDetail(res);
+          loadItems();
+        } catch (err) { alert(err.message); }
+      };
+    }
+
+    grid.onclick = (e) => {
+      const card = e.target.closest(".card");
+      if (!card) return;
+      currentRecord = JSON.parse(window.AxBridge.getUrl(Number(card.dataset.id)));
+      renderDetail(currentRecord);
+      dialog.showModal();
+    };
+    document.getElementById("searchInput").oninput = () => { offset = 0; loadItems(); };
+    document.getElementById("refreshBtn").onclick = loadItems;
+    document.getElementById("prevBtn").onclick = () => { offset = Math.max(0, offset - LIMIT); loadItems(); };
+    document.getElementById("nextBtn").onclick = () => { offset += LIMIT; loadItems(); };
+    document.getElementById("closeBtn").onclick = () => dialog.close();
+    editBtn.onclick = () => { if (!currentRecord) return; if (editBtn.textContent === "Edit") renderEdit(currentRecord); else renderDetail(currentRecord); };
+    document.getElementById("rescrapeBtn").onclick = () => {
+      if (!currentRecord) return;
+      const res = JSON.parse(window.AxBridge.rescrapeUrl(currentRecord.id));
+      if (res.error) { alert(res.error); return; }
+      currentRecord = res;
+      renderDetail(res);
+      loadItems();
+    };
+    document.getElementById("deleteBtn").onclick = () => {
+      if (!currentRecord || !confirm(`Delete #${currentRecord.id}?`)) return;
+      window.AxBridge.deleteUrl(currentRecord.id);
+      dialog.close();
+      loadItems();
+    };
+    document.getElementById("addForm").onsubmit = (e) => {
+      e.preventDefault();
+      const input = document.getElementById("urlInput");
+      statusEl.textContent = "Scraping...";
+      const res = JSON.parse(window.AxBridge.scrapeAndSave(input.value.trim()));
+      if (res.error) { statusEl.textContent = "Failed: " + res.error; return; }
+      input.value = "";
+      offset = 0;
+      statusEl.textContent = `Saved #${res.id}`;
+      loadItems();
+    };
+
+    loadItems();
+  </script>
+</body>
+</html>

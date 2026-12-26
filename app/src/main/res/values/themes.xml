@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AxLinkReceiver" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorBackground">@color/ax_bg</item>
+        <item name="android:windowBackground">@color/ax_bg</item>
+        <item name="android:statusBarColor">@color/ax_bg</item>
+        <item name="android:navigationBarColor">@color/ax_surface</item>
+        <item name="android:colorPrimary">@color/ax_accent</item>
+        <item name="android:textColorPrimary">@color/ax_text</item>
+    </style>
+
+    <style name="Theme.AxLinkReceiver.Translucent" parent="Theme.AxLinkReceiver">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>

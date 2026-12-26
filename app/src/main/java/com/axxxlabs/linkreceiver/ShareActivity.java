@@ -1,29 +1,101 @@
 package com.axxxlabs.linkreceiver;
+
 import android.app.Activity;
-import android.os.Bundle;
 import android.content.Intent;
-import android.content.ComponentName;
-import android.content.pm.PackageManager;
+import android.os.Bundle;
 import android.widget.Toast;
-import java.util.regex.*;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 public class ShareActivity extends Activity {
- private static final String PERM="com.termux.permission.RUN_COMMAND";
- private static final String PREFIX="/data/data/com.termux/files/usr";
- @Override public void onCreate(Bundle b){super.onCreate(b); if(checkSelfPermission(PERM)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{PERM},1);}else forward();}
- @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==1 && g.length>0 && g[0]==PackageManager.PERMISSION_GRANTED)forward();else {Toast.makeText(this,"Termux permission required",Toast.LENGTH_LONG).show();finish();}}
- private void forward(){try{
- CharSequence shared=getIntent().getCharSequenceExtra(Intent.EXTRA_TEXT);
- if(shared==null){Toast.makeText(this,"Share a URL to this app",Toast.LENGTH_SHORT).show();return;}
- Matcher m=Pattern.compile("https?://[^\\s<>\\\"]+",Pattern.CASE_INSENSITIVE).matcher(shared);
- LinkedHashSet<String> urls=new LinkedHashSet<>();while(m.find())urls.add(m.group());
- if(urls.isEmpty()){Toast.makeText(this,"No HTTP URL found",Toast.LENGTH_SHORT).show();return;}
- Intent i=new Intent("com.termux.RUN_COMMAND");
- i.setComponent(new ComponentName("com.termux","com.termux.app.RunCommandService"));
- i.putExtra("com.termux.RUN_COMMAND_PATH",PREFIX+"/bin/axai-share-handler");
- i.putExtra("com.termux.RUN_COMMAND_ARGUMENTS",urls.toArray(new String[0]));
- i.putExtra("com.termux.RUN_COMMAND_WORKDIR",PREFIX+"/var");
- i.putExtra("com.termux.RUN_COMMAND_BACKGROUND",true);
- startService(i);Toast.makeText(this,"Submitted to Termux",Toast.LENGTH_SHORT).show();
- }catch(Exception e){Toast.makeText(this,"Forwarding failed: "+e.getMessage(),Toast.LENGTH_LONG).show();}finally{finish();}}
+    private static final Pattern URL_PATTERN =
+            Pattern.compile("https?://[^\\s<>\"']+", Pattern.CASE_INSENSITIVE);
+
+    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        handleShare();
+    }
+
+    @Override
+    protected void onDestroy() {
+        ioExecutor.shutdownNow();
+        super.onDestroy();
+    }
+
+    private void handleShare() {
+        CharSequence shared = getIntent().getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if (shared == null) {
+            Toast.makeText(this, "Share a URL to Ax Link Receiver", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
+
+        Matcher matcher = URL_PATTERN.matcher(shared);
+        LinkedHashSet<String> urls = new LinkedHashSet<>();
+        while (matcher.find()) {
+            String cleaned = trimTrailingPunctuation(matcher.group());
+            if (!cleaned.isEmpty()) urls.add(cleaned);
+        }
+
+        if (urls.isEmpty()) {
+            Toast.makeText(this, "No HTTP URL found", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
+
+        final List<String> list = new ArrayList<>(urls);
+        Toast.makeText(this, "Scraping " + list.size() + " URL(s)...", Toast.LENGTH_SHORT).show();
+
+        ioExecutor.execute(() -> {
+            int ok = 0;
+            String lastErr = null;
+            BookmarkDb db = BookmarkDb.get(getApplicationContext());
+            for (String url : list) {
+                try {
+                    JSONObject record = UrlScraper.scrape(url);
+                    db.insert(record);
+                    ok++;
+                } catch (Exception e) {
+                    lastErr = e.getMessage();
+                }
+            }
+            final int saved = ok;
+            final String err = lastErr;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (saved == list.size()) {
+                    Toast.makeText(this, "Saved " + saved + " bookmark(s)", Toast.LENGTH_SHORT).show();
+                } else if (saved > 0) {
+                    Toast.makeText(this, "Saved " + saved + "/" + list.size() + " (" + err + ")", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "Scrape failed: " + err, Toast.LENGTH_LONG).show();
+                }
+                finish();
+            });
+        });
+    }
+
+    private static String trimTrailingPunctuation(String raw) {
+        int end = raw.length();
+        while (end > 0) {
+            char c = raw.charAt(end - 1);
+            if (c == ')' || c == ']' || c == '}' || c == ',' || c == '.' || c == ';' || c == '!') {
+                end--;
+            } else {
+                break;
+            }
+        }
+        return raw.substring(0, end);
+    }
 }
