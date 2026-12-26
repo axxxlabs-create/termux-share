@@ -8,38 +8,56 @@
     :root {
       --bg: #0f1115; --surface: #181b22; --surface-hover: #1f242d;
       --border: #2a303c; --text: #eef1f5; --muted: #98a2b3;
-      --accent: #4f8cff; --danger: #ef4444; --ok: #22c55e; --radius: 12px;
+      --accent: #4f8cff; --danger: #ef4444; --ok: #22c55e; --warn: #f59e0b; --radius: 12px;
     }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; }
     header { position: sticky; top: 0; z-index: 10; background: rgba(15,17,21,0.94); border-bottom: 1px solid var(--border); padding: 12px 16px; }
-    .brand-banner { display: block; width: min(100%, 512px); height: auto; margin: 0 auto 10px; }
     .top-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
     h1 { font-size: 1.1rem; margin: 0; font-weight: 600; }
     .count { font-size: 0.85rem; color: var(--muted); }
-    .controls { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .controls { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; }
     .add-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
     input, textarea { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: #0d1016; color: var(--text); font-size: 0.9rem; outline: none; }
     textarea { font-family: ui-monospace, monospace; font-size: 0.8rem; min-height: 100px; resize: vertical; }
     button { padding: 9px 13px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 0.88rem; cursor: pointer; }
     button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
     button.danger { background: transparent; border-color: var(--danger); color: var(--danger); }
+    button.bookmarked { border-color: var(--warn); color: var(--warn); background: rgba(245, 158, 11, 0.12); }
+    button.active-filter { border-color: var(--warn); color: var(--warn); }
     main { padding: 14px; }
     #status { font-size: 0.84rem; color: var(--muted); margin-bottom: 10px; min-height: 1.2em; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; cursor: pointer; }
-    .thumb { width: 100%; height: 140px; object-fit: cover; background: #12151b; display: block; }
-    .card-body { padding: 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+    .thumb { width: 100%; height: 140px; object-fit: cover; background: #12151b; display: block; cursor: zoom-in; }
+    .card-body { padding: 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; cursor: pointer; }
     .card-meta { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); }
     .badge { color: var(--ok); font-weight: 600; }
-    .card-title { font-size: 0.96rem; font-weight: 600; margin: 0; }
+    .card-title, .card-url {
+      margin: 0;
+      color: var(--text);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .card-title { font-size: 0.96rem; font-weight: 600; }
+    .card-title:hover, .card-url:hover { text-decoration: underline; }
     .card-desc { font-size: 0.82rem; color: var(--muted); margin: 0; }
     .card-url { font-size: 0.74rem; color: var(--accent); word-break: break-all; margin-top: auto; }
+    .card-actions {
+      display: flex;
+      gap: 8px;
+      padding: 8px 12px 12px;
+      border-top: 1px solid var(--border);
+      background: rgba(13, 16, 22, 0.5);
+    }
+    .card-actions button { flex: 1; padding: 8px 10px; font-size: 0.82rem; }
     .pager { display: flex; justify-content: center; gap: 10px; margin-top: 18px; }
     dialog { width: min(720px, 95vw); max-height: 90vh; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); padding: 0; overflow: hidden; }
-    dialog::backdrop { background: rgba(0,0,0,0.72); }
+    dialog::backdrop { background: rgba(0,0,0,0.78); }
     .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); gap: 8px; flex-wrap: wrap; }
     .modal-body { padding: 14px; overflow-y: auto; max-height: calc(90vh - 64px); }
+    .lightbox-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+    .lightbox-body img { max-width: 100%; max-height: 70vh; border-radius: 8px; object-fit: contain; background: #0d1016; }
     label { display: block; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; margin: 10px 0 4px; }
     pre { background: #0d1016; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 0.78rem; overflow-x: auto; white-space: pre-wrap; word-break: break-word; margin: 0; }
     .empty { text-align: center; color: var(--muted); padding: 36px 12px; }
@@ -47,14 +65,14 @@
 </head>
 <body>
   <header>
-    <img class="brand-banner" src="file:///android_res/drawable/ax_brand_banner.png" alt="Ax Link Receiver" />
     <div class="top-row">
       <h1>Ax Link Receiver</h1>
       <span class="count" id="totalCount">0 saved</span>
     </div>
     <div class="controls">
       <input type="search" id="searchInput" placeholder="Search title, URL, og:*, twitter:*, meta..." />
-      <button id="refreshBtn">Refresh</button>
+      <button type="button" id="bookmarkFilterBtn">Bookmarks</button>
+      <button type="button" id="refreshBtn">Refresh</button>
     </div>
     <form class="add-row" id="addForm">
       <input type="url" id="urlInput" placeholder="https://example.com" required />
@@ -66,8 +84,8 @@
     <div id="status"></div>
     <div class="grid" id="grid"></div>
     <div class="pager">
-      <button id="prevBtn">Previous</button>
-      <button id="nextBtn">Next</button>
+      <button type="button" id="prevBtn">Previous</button>
+      <button type="button" id="nextBtn">Next</button>
     </div>
   </main>
 
@@ -84,45 +102,112 @@
     <div class="modal-body" id="modalBody"></div>
   </dialog>
 
+  <dialog id="imageDialog">
+    <div class="modal-head">
+      <strong id="imageTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%;">Image Preview</strong>
+      <div style="display:flex;gap:6px;">
+        <a id="imageExternalLink" target="_blank" rel="noopener noreferrer"><button type="button">Open Original</button></a>
+        <button type="button" id="closeImageBtn">Close</button>
+      </div>
+    </div>
+    <div class="lightbox-body">
+      <img id="lightboxImg" src="" alt="" />
+    </div>
+  </dialog>
+
   <script>
     const LIMIT = 24;
+    const BOOKMARK_KEY = "ax_bookmarked_ids_v1";
     let offset = 0;
     let total = 0;
+    let onlyBookmarked = false;
     let currentRecord = null;
+    let currentItemsById = new Map();
+
     const grid = document.getElementById("grid");
     const statusEl = document.getElementById("status");
     const dialog = document.getElementById("detailDialog");
+    const imageDialog = document.getElementById("imageDialog");
     const modalBody = document.getElementById("modalBody");
     const editBtn = document.getElementById("editBtn");
+    const bookmarkFilterBtn = document.getElementById("bookmarkFilterBtn");
 
     function esc(s) {
       return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    }
+
+    function getBookmarks() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(BOOKMARK_KEY) || "[]");
+        return new Set(Array.isArray(raw) ? raw.map(Number) : []);
+      } catch {
+        return new Set();
+      }
+    }
+
+    function toggleBookmark(id) {
+      const set = getBookmarks();
+      const numId = Number(id);
+      if (set.has(numId)) set.delete(numId);
+      else set.add(numId);
+      localStorage.setItem(BOOKMARK_KEY, JSON.stringify([...set]));
+      loadItems();
+    }
+
+    function openExternalUrl(url) {
+      if (!url) return;
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
     }
 
     function loadItems() {
       const q = document.getElementById("searchInput").value.trim();
       const data = JSON.parse(window.AxBridge.listUrls(q, LIMIT, offset));
       if (data.error) { statusEl.textContent = data.error; return; }
-      total = data.total || 0;
-      document.getElementById("totalCount").textContent = `${total} saved`;
-      statusEl.textContent = q ? `Showing ${data.items.length} of ${total} matching "${q}"` : "";
-      if (!data.items.length) {
-        grid.innerHTML = `<div class="empty" style="grid-column:1/-1;">No bookmarks saved yet.</div>`;
-      } else {
-        grid.innerHTML = data.items.map(item => `
-          <article class="card" data-id="${item.id}">
-            ${item.image ? `<img class="thumb" src="${esc(item.image)}" alt="" onerror="this.remove()" />` : ""}
-            <div class="card-body">
-              <div class="card-meta"><span>${esc(item.site_name || "")}</span><span class="badge">${item.status_code}</span></div>
-              <h2 class="card-title">${esc(item.title)}</h2>
-              ${item.description ? `<p class="card-desc">${esc(item.description)}</p>` : ""}
-              <div class="card-url">${esc(item.final_url)}</div>
-            </div>
-          </article>
-        `).join("");
+
+      const bookmarks = getBookmarks();
+      let items = data.items || [];
+      if (onlyBookmarked) {
+        items = items.filter(item => bookmarks.has(Number(item.id)));
       }
-      document.getElementById("prevBtn").disabled = offset <= 0;
-      document.getElementById("nextBtn").disabled = offset + LIMIT >= total;
+
+      currentItemsById = new Map(items.map(item => [Number(item.id), item]));
+      total = onlyBookmarked ? items.length : (data.total || 0);
+      document.getElementById("totalCount").textContent = `${data.total || 0} saved · ${bookmarks.size} bookmarked`;
+      statusEl.textContent = onlyBookmarked
+        ? `Showing ${items.length} bookmarked item(s)`
+        : (q ? `Showing ${items.length} of ${total} matching "${q}"` : "");
+
+      if (!items.length) {
+        grid.innerHTML = `<div class="empty" style="grid-column:1/-1;">${onlyBookmarked ? "No bookmarked entries yet." : "No bookmarks saved yet."}</div>`;
+      } else {
+        grid.innerHTML = items.map(item => {
+          const isBookmarked = bookmarks.has(Number(item.id));
+          return `
+            <article class="card" data-id="${item.id}">
+              ${item.image ? `<img class="thumb" data-action="image" src="${esc(item.image)}" alt="" onerror="this.remove()" />` : ""}
+              <div class="card-body" data-action="detail">
+                <div class="card-meta"><span>${esc(item.site_name || "")}</span><span class="badge">${item.status_code}</span></div>
+                <a class="card-title" data-action="open-page" href="${esc(item.final_url)}">${esc(item.title)}</a>
+                ${item.description ? `<p class="card-desc">${esc(item.description)}</p>` : ""}
+                <a class="card-url" data-action="open-page" href="${esc(item.final_url)}">${esc(item.final_url)}</a>
+              </div>
+              <div class="card-actions">
+                <button type="button" data-action="bookmark" class="${isBookmarked ? "bookmarked" : ""}">${isBookmarked ? "Bookmarked" : "Bookmark"}</button>
+                <button type="button" data-action="detail">Details</button>
+              </div>
+            </article>
+          `;
+        }).join("");
+      }
+
+      document.getElementById("prevBtn").disabled = onlyBookmarked || offset <= 0;
+      document.getElementById("nextBtn").disabled = onlyBookmarked || offset + LIMIT >= total;
     }
 
     function renderDetail(d) {
@@ -167,19 +252,60 @@
       };
     }
 
-    grid.onclick = (e) => {
+    grid.addEventListener("click", (e) => {
       const card = e.target.closest(".card");
       if (!card) return;
-      currentRecord = JSON.parse(window.AxBridge.getUrl(Number(card.dataset.id)));
+      const id = Number(card.dataset.id);
+      const item = currentItemsById.get(id);
+      const actionEl = e.target.closest("[data-action]");
+      const action = actionEl ? actionEl.dataset.action : "detail";
+
+      if (action === "image" && item && item.image) {
+        e.preventDefault();
+        document.getElementById("imageTitle").textContent = item.title || "Image Preview";
+        document.getElementById("lightboxImg").src = item.image;
+        document.getElementById("imageExternalLink").href = item.image;
+        imageDialog.showModal();
+        return;
+      }
+
+      if (action === "open-page" && item) {
+        e.preventDefault();
+        openExternalUrl(item.final_url);
+        return;
+      }
+
+      if (action === "bookmark") {
+        e.preventDefault();
+        toggleBookmark(id);
+        return;
+      }
+
+      currentRecord = JSON.parse(window.AxBridge.getUrl(id));
       renderDetail(currentRecord);
       dialog.showModal();
+    });
+
+    bookmarkFilterBtn.onclick = () => {
+      onlyBookmarked = !onlyBookmarked;
+      bookmarkFilterBtn.classList.toggle("active-filter", onlyBookmarked);
+      offset = 0;
+      loadItems();
     };
+
     document.getElementById("searchInput").oninput = () => { offset = 0; loadItems(); };
     document.getElementById("refreshBtn").onclick = loadItems;
     document.getElementById("prevBtn").onclick = () => { offset = Math.max(0, offset - LIMIT); loadItems(); };
     document.getElementById("nextBtn").onclick = () => { offset += LIMIT; loadItems(); };
     document.getElementById("closeBtn").onclick = () => dialog.close();
-    editBtn.onclick = () => { if (!currentRecord) return; if (editBtn.textContent === "Edit") renderEdit(currentRecord); else renderDetail(currentRecord); };
+    document.getElementById("closeImageBtn").onclick = () => imageDialog.close();
+
+    editBtn.onclick = () => {
+      if (!currentRecord) return;
+      if (editBtn.textContent === "Edit") renderEdit(currentRecord);
+      else renderDetail(currentRecord);
+    };
+
     document.getElementById("rescrapeBtn").onclick = () => {
       if (!currentRecord) return;
       const res = JSON.parse(window.AxBridge.rescrapeUrl(currentRecord.id));
@@ -188,12 +314,17 @@
       renderDetail(res);
       loadItems();
     };
+
     document.getElementById("deleteBtn").onclick = () => {
       if (!currentRecord || !confirm(`Delete #${currentRecord.id}?`)) return;
       window.AxBridge.deleteUrl(currentRecord.id);
+      const set = getBookmarks();
+      set.delete(Number(currentRecord.id));
+      localStorage.setItem(BOOKMARK_KEY, JSON.stringify([...set]));
       dialog.close();
       loadItems();
     };
+
     document.getElementById("addForm").onsubmit = (e) => {
       e.preventDefault();
       const input = document.getElementById("urlInput");
