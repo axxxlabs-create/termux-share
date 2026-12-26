@@ -128,7 +128,7 @@ public class MainActivity extends Activity {
             try {
                 return new JSONObject().put("error", e.getMessage() != null ? e.getMessage() : "Error").toString();
             } catch (Exception ignored) {
-                return "{"error":"Unknown error"}";
+                return new JSONObject(java.util.Collections.singletonMap("error", "Unknown error")).toString();
             }
         }
     }
