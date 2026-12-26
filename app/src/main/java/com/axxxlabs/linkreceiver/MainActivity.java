@@ -2,17 +2,29 @@ package com.axxxlabs.linkreceiver;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
+import android.webkit.JsResult;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.webkit.WebResourceRequest;
 
 import org.json.JSONObject;
 
+import java.util.Collections;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 public class MainActivity extends Activity {
+    private static final String ASSET_INDEX = "file:///android_asset/index.html";
+
     private WebView webView;
+    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -29,15 +41,83 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setAllowFileAccessFromFileURLs(false);
         settings.setAllowUniversalAccessFromFileURLs(false);
+
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return !"file:///android_asset/index.html".equals(request.getUrl().toString());
+                Uri uri = request.getUrl();
+                if (uri == null) {
+                    return true;
+                }
+                String url = uri.toString();
+                if (ASSET_INDEX.equals(url)) {
+                    return false;
+                }
+                String scheme = uri.getScheme();
+                if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception ignored) {
+                    }
+                }
+                return true;
             }
         });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
+                if (isFinishing() || isDestroyed()) {
+                    result.cancel();
+                    return true;
+                }
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Confirm")
+                        .setMessage(message)
+                        .setPositiveButton("Delete", (d, w) -> result.confirm())
+                        .setNegativeButton("Cancel", (d, w) -> result.cancel())
+                        .setOnCancelListener(d -> result.cancel())
+                        .show();
+                return true;
+            }
+
+            @Override
+            public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
+                if (isFinishing() || isDestroyed()) {
+                    result.cancel();
+                    return true;
+                }
+                new AlertDialog.Builder(MainActivity.this)
+                        .setMessage(message)
+                        .setPositiveButton("OK", (d, w) -> result.confirm())
+                        .setOnCancelListener(d -> result.cancel())
+                        .show();
+                return true;
+            }
+        });
+
         webView.addJavascriptInterface(new AxBridge(), "AxBridge");
-        webView.loadUrl("file:///android_asset/index.html");
+        webView.loadUrl(ASSET_INDEX);
         setContentView(webView);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        ioExecutor.shutdownNow();
+        if (webView != null) {
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
     }
 
     private class AxBridge {
@@ -67,7 +147,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String scrapeAndSave(String url) {
             try {
-                JSONObject rec = UrlScraper.scrape(url);
+                JSONObject rec = ioExecutor.submit(() -> UrlScraper.scrape(url)).get();
                 long id = db().insert(rec);
                 rec.put("id", id);
                 return rec.toString();
@@ -105,7 +185,8 @@ public class MainActivity extends Activity {
             try {
                 JSONObject existing = db().getById(id);
                 if (existing == null) throw new IllegalArgumentException("Record not found");
-                JSONObject scraped = UrlScraper.scrape(existing.getString("requested_url"));
+                String targetUrl = existing.getString("requested_url");
+                JSONObject scraped = ioExecutor.submit(() -> UrlScraper.scrape(targetUrl)).get();
                 db().update(id, scraped);
                 JSONObject updated = db().getById(id);
                 return updated != null ? updated.toString() : "{}";
@@ -128,7 +209,7 @@ public class MainActivity extends Activity {
             try {
                 return new JSONObject().put("error", e.getMessage() != null ? e.getMessage() : "Error").toString();
             } catch (Exception ignored) {
-                return new JSONObject(java.util.Collections.singletonMap("error", "Unknown error")).toString();
+                return new JSONObject(Collections.singletonMap("error", "Unknown error")).toString();
             }
         }
     }
