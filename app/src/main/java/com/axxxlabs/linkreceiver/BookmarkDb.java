@@ -11,6 +11,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
+import java.net.URI;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -138,10 +139,10 @@ public class BookmarkDb extends SQLiteOpenHelper {
                     firstString(meta, "description"),
                     firstString(tw, "twitter:description")
                 );
-                String image = firstNonEmpty(
+                String image = resolveImageUrl(finalUrl, firstNonEmpty(
                     firstString(og, "og:image"),
                     firstString(tw, "twitter:image")
-                );
+                ));
                 JSONObject item = new JSONObject();
                 item.put("id", c.getLong(0));
                 item.put("requested_url", c.getString(1));
@@ -209,6 +210,21 @@ public class BookmarkDb extends SQLiteOpenHelper {
     private static String firstNonEmpty(String... vals) {
         for (String v : vals) {
             if (v != null && !v.isEmpty()) return v;
+        }
+        return "";
+    }
+
+    private static String resolveImageUrl(String base, String image) {
+        if (image == null || image.trim().isEmpty()) return "";
+        try {
+            URI resolved = URI.create(base).resolve(image.trim());
+            String scheme = resolved.getScheme();
+            if (("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    && resolved.getHost() != null && !resolved.getHost().isEmpty()) {
+                return resolved.toString();
+            }
+        } catch (IllegalArgumentException ignored) {
+            // An invalid image URL should not prevent the other saved items from loading.
         }
         return "";
     }

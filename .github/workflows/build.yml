@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [main]
+    branches: [main, axai-url-bookmarks-2.1.0]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,5 +23,5 @@ jobs:
       - run: gradle :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: AxAI-Link-Receiver
+          name: AxAI-URL-Bookmarks
           path: app/build/outputs/apk/debug/app-debug.apk

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ax Link Receiver</title>
+  <title>AxAI URL Bookmarks</title>
   <style>
     :root {
       --bg: #0f1115; --surface: #181b22; --surface-hover: #1f242d;
@@ -29,6 +29,7 @@
     #status { font-size: 0.84rem; color: var(--muted); margin-bottom: 10px; min-height: 1.2em; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+    .thumb-button { display: block; padding: 0; width: 100%; border: 0; border-radius: 0; background: transparent; }
     .thumb { width: 100%; height: 140px; object-fit: cover; background: #12151b; display: block; cursor: zoom-in; }
     .card-body { padding: 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; cursor: pointer; }
     .card-meta { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); }
@@ -45,6 +46,7 @@
     .card-url { font-size: 0.74rem; color: var(--accent); word-break: break-all; margin-top: auto; }
     .card-actions {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
       padding: 8px 12px 12px;
       border-top: 1px solid var(--border);
@@ -66,7 +68,7 @@
 <body>
   <header>
     <div class="top-row">
-      <h1>Ax Link Receiver</h1>
+      <h1>AxAI URL Bookmarks</h1>
       <span class="count" id="totalCount">0 saved</span>
     </div>
     <div class="controls">
@@ -106,7 +108,7 @@
     <div class="modal-head">
       <strong id="imageTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%;">Image Preview</strong>
       <div style="display:flex;gap:6px;">
-        <a id="imageExternalLink" target="_blank" rel="noopener noreferrer"><button type="button">Open Original</button></a>
+        <button type="button" id="imageExternalLink">Open Original</button>
         <button type="button" id="closeImageBtn">Close</button>
       </div>
     </div>
@@ -156,13 +158,12 @@
 
     function openExternalUrl(url) {
       if (!url) return;
-      const a = document.createElement("a");
-      a.href = url;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      try {
+        const result = JSON.parse(window.AxBridge.openExternalUrl(url));
+        if (result.error) alert(result.error);
+      } catch (err) {
+        alert("Unable to open this link: " + err.message);
+      }
     }
 
     function loadItems() {
@@ -190,7 +191,7 @@
           const isBookmarked = bookmarks.has(Number(item.id));
           return `
             <article class="card" data-id="${item.id}">
-              ${item.image ? `<img class="thumb" data-action="image" src="${esc(item.image)}" alt="" onerror="this.remove()" />` : ""}
+              ${item.image ? `<button type="button" class="thumb-button" data-action="image" aria-label="View image for ${esc(item.title)}"><img class="thumb" src="${esc(item.image)}" alt="" onerror="this.parentElement.remove()" /></button>` : ""}
               <div class="card-body" data-action="detail">
                 <div class="card-meta"><span>${esc(item.site_name || "")}</span><span class="badge">${item.status_code}</span></div>
                 <a class="card-title" data-action="open-page" href="${esc(item.final_url)}">${esc(item.title)}</a>
@@ -200,6 +201,8 @@
               <div class="card-actions">
                 <button type="button" data-action="bookmark" class="${isBookmarked ? "bookmarked" : ""}">${isBookmarked ? "Bookmarked" : "Bookmark"}</button>
                 <button type="button" data-action="detail">Details</button>
+                <button type="button" data-action="edit">Edit</button>
+                <button type="button" data-action="delete" class="danger">Delete</button>
               </div>
             </article>
           `;
@@ -223,12 +226,20 @@
       `;
     }
 
+    function displayValue(obj, key) {
+      const value = obj && obj[key];
+      return Array.isArray(value) ? (value[0] || "") : (value || "");
+    }
+
     function renderEdit(d) {
       editBtn.textContent = "Cancel";
+      document.getElementById("modalTitle").textContent = d.title || d.final_url || "Edit";
       modalBody.innerHTML = `
         <form id="editForm">
-          <label>Title</label><input id="eTitle" value="${esc(d.title || "")}" />
-          <label>Final URL</label><input id="eFinalUrl" value="${esc(d.final_url)}" required />
+          <label for="eTitle">Title</label><input id="eTitle" value="${esc(d.title || "")}" />
+          <label for="eFinalUrl">URL</label><input type="url" id="eFinalUrl" value="${esc(d.final_url)}" required />
+          <label for="eDescription">Description</label><input id="eDescription" value="${esc(displayValue(d.open_graph, "og:description") || displayValue(d.meta, "description") || displayValue(d.twitter, "twitter:description"))}" />
+          <label for="eImage">Image URL</label><input type="text" id="eImage" value="${esc(displayValue(d.open_graph, "og:image") || displayValue(d.twitter, "twitter:image"))}" />
           <label>Open Graph (JSON)</label><textarea id="eOg">${esc(JSON.stringify(d.open_graph || {}, null, 2))}</textarea>
           <label>Meta Tags (JSON)</label><textarea id="eMeta">${esc(JSON.stringify(d.meta || {}, null, 2))}</textarea>
           <div style="margin-top:12px;text-align:right;"><button type="submit" class="primary">Save</button></div>
@@ -237,12 +248,32 @@
       document.getElementById("editForm").onsubmit = (e) => {
         e.preventDefault();
         try {
+          const openGraph = JSON.parse(document.getElementById("eOg").value);
+          const meta = JSON.parse(document.getElementById("eMeta").value);
+          const twitter = {...(d.twitter || {})};
+          const description = document.getElementById("eDescription").value.trim();
+          const image = document.getElementById("eImage").value.trim();
+          const originalDescription = displayValue(d.open_graph, "og:description") || displayValue(d.meta, "description") || displayValue(d.twitter, "twitter:description");
+          const originalImage = displayValue(d.open_graph, "og:image") || displayValue(d.twitter, "twitter:image");
+          if (description !== originalDescription) {
+            delete openGraph["og:description"];
+            delete meta.description;
+            delete twitter["twitter:description"];
+            if (description) openGraph["og:description"] = description;
+          }
+          if (image !== originalImage) {
+            delete openGraph["og:image"];
+            delete twitter["twitter:image"];
+            if (image) openGraph["og:image"] = image;
+          }
           const patch = {
             title: document.getElementById("eTitle").value.trim() || null,
             final_url: document.getElementById("eFinalUrl").value.trim(),
-            open_graph: JSON.parse(document.getElementById("eOg").value),
-            meta: JSON.parse(document.getElementById("eMeta").value),
+            open_graph: openGraph,
+            meta: meta,
+            twitter: twitter,
           };
+          if (patch.final_url !== d.final_url) patch.requested_url = patch.final_url;
           const res = JSON.parse(window.AxBridge.updateUrl(d.id, JSON.stringify(patch)));
           if (res.error) throw new Error(res.error);
           currentRecord = res;
@@ -264,7 +295,7 @@
         e.preventDefault();
         document.getElementById("imageTitle").textContent = item.title || "Image Preview";
         document.getElementById("lightboxImg").src = item.image;
-        document.getElementById("imageExternalLink").href = item.image;
+        document.getElementById("imageExternalLink").onclick = () => openExternalUrl(item.image);
         imageDialog.showModal();
         return;
       }
@@ -281,8 +312,19 @@
         return;
       }
 
+      if (action === "delete") {
+        e.preventDefault();
+        deleteItem(id);
+        return;
+      }
+
       currentRecord = JSON.parse(window.AxBridge.getUrl(id));
-      renderDetail(currentRecord);
+      if (currentRecord.error || !currentRecord.id) {
+        alert(currentRecord.error || "Item not found");
+        return;
+      }
+      if (action === "edit") renderEdit(currentRecord);
+      else renderDetail(currentRecord);
       dialog.showModal();
     });
 
@@ -315,14 +357,24 @@
       loadItems();
     };
 
-    document.getElementById("deleteBtn").onclick = () => {
-      if (!currentRecord || !confirm(`Delete #${currentRecord.id}?`)) return;
-      window.AxBridge.deleteUrl(currentRecord.id);
+    function deleteItem(id) {
+      if (!confirm(`Delete #${id}?`)) return;
+      const result = JSON.parse(window.AxBridge.deleteUrl(id));
+      if (result.error || !result.deleted) {
+        alert(result.error || "Item could not be deleted");
+        return;
+      }
       const set = getBookmarks();
-      set.delete(Number(currentRecord.id));
+      set.delete(Number(id));
       localStorage.setItem(BOOKMARK_KEY, JSON.stringify([...set]));
-      dialog.close();
+      if (dialog.open) dialog.close();
+      currentRecord = null;
+      if (offset > 0 && currentItemsById.size === 1) offset = Math.max(0, offset - LIMIT);
       loadItems();
+    }
+
+    document.getElementById("deleteBtn").onclick = () => {
+      if (currentRecord) deleteItem(currentRecord.id);
     };
 
     document.getElementById("addForm").onsubmit = (e) => {

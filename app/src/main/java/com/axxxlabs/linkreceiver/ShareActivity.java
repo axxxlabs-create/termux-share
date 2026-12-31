@@ -36,7 +36,7 @@ public class ShareActivity extends Activity {
     private void handleShare() {
         CharSequence shared = getIntent().getCharSequenceExtra(Intent.EXTRA_TEXT);
         if (shared == null) {
-            Toast.makeText(this, "Share a URL to Ax Link Receiver", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Share a URL to AxAI URL Bookmarks", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }

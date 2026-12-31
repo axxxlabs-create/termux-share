@@ -11,7 +11,7 @@
         android:theme="@style/Theme.AxLinkReceiver">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.axxxlabs.linkreceiver.MainActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
@@ -21,7 +21,7 @@
         </activity>
 
         <activity
-            android:name=".ShareActivity"
+            android:name="com.axxxlabs.linkreceiver.ShareActivity"
             android:exported="true"
             android:theme="@style/Theme.AxLinkReceiver.Translucent">
             <intent-filter>

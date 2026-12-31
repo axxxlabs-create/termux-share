@@ -13,6 +13,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -126,6 +127,34 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String openExternalUrl(String url) {
+            try {
+                if (url == null || url.trim().isEmpty()) {
+                    throw new IllegalArgumentException("No URL to open");
+                }
+                Uri uri = Uri.parse(url.trim());
+                String scheme = uri.getScheme();
+                if ((!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
+                        || uri.getHost() == null || uri.getHost().isEmpty()) {
+                    throw new IllegalArgumentException("Only valid HTTP or HTTPS URLs can be opened");
+                }
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                        startActivity(intent);
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "Unable to open this URL", Toast.LENGTH_LONG).show();
+                    }
+                });
+                return new JSONObject().put("opened", true).toString();
+            } catch (Exception e) {
+                return errorJson(e);
+            }
+        }
+
+        @JavascriptInterface
         public String listUrls(String q, int limit, int offset) {
             try {
                 return db().list(q, limit, offset).toString();
@@ -172,7 +201,9 @@ public class MainActivity extends Activity {
         public String updateUrl(long id, String jsonPatch) {
             try {
                 JSONObject patch = new JSONObject(jsonPatch);
-                db().update(id, patch);
+                if (!db().update(id, patch)) {
+                    throw new IllegalArgumentException("Record not found or no changes supplied");
+                }
                 JSONObject updated = db().getById(id);
                 return updated != null ? updated.toString() : "{}";
             } catch (Exception e) {
