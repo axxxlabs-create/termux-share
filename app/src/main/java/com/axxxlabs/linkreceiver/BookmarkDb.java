@@ -9,6 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.text.SimpleDateFormat;
 import java.net.URI;
@@ -80,6 +81,78 @@ public class BookmarkDb extends SQLiteOpenHelper {
         cv.put("json_ld", rec.optJSONArray("json_ld") != null ? rec.getJSONArray("json_ld").toString() : "[]");
         cv.put("scraped_at", nowIso());
         return db.insertOrThrow(TABLE, null, cv);
+    }
+
+    /** Import is all-or-nothing and intentionally preserves duplicate entries. */
+    public int importBookmarks(String json) throws JSONException {
+        JSONTokener tokener = new JSONTokener(json);
+        Object root = tokener.nextValue();
+        if (tokener.nextClean() != 0) throw new JSONException("Unexpected content after bookmark data");
+        JSONArray records;
+        if (root instanceof JSONArray) {
+            records = (JSONArray) root;
+        } else if (root instanceof JSONObject) {
+            JSONObject object = (JSONObject) root;
+            if (object.has("format") && !"axai-bookmarks-v1".equals(object.optString("format"))) {
+                throw new JSONException("Unsupported bookmark file format");
+            }
+            records = object.optJSONArray("items");
+            if (records == null) throw new JSONException("Missing items array");
+        } else {
+            throw new JSONException("Expected a bookmark array or backup object");
+        }
+        if (records.length() > 50000) throw new JSONException("Too many entries (maximum 50000)");
+
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for (int i = 0; i < records.length(); i++) {
+                try {
+                    JSONObject item = records.getJSONObject(i);
+                    requireString(item, "requested_url", true);
+                    requireString(item, "final_url", true);
+                    requireString(item, "title", false);
+                    requireString(item, "scraped_at", false);
+                    requireType(item, "open_graph", JSONObject.class);
+                    requireType(item, "twitter", JSONObject.class);
+                    requireType(item, "meta", JSONObject.class);
+                    requireType(item, "links", JSONObject.class);
+                    requireType(item, "json_ld", JSONArray.class);
+                    if (item.has("status_code") && !(item.opt("status_code") instanceof Number)) {
+                        throw new JSONException("status_code must be a number");
+                    }
+                    long id = insert(item);
+                    if (item.has("scraped_at") && !item.isNull("scraped_at")) {
+                        ContentValues value = new ContentValues();
+                        value.put("scraped_at", item.getString("scraped_at"));
+                        db.update(TABLE, value, "id = ?", new String[]{String.valueOf(id)});
+                    }
+                } catch (JSONException e) {
+                    throw new JSONException("Item " + (i + 1) + ": " + e.getMessage());
+                }
+            }
+            db.setTransactionSuccessful();
+            return records.length();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private static void requireString(JSONObject item, String key, boolean required) throws JSONException {
+        if (!item.has(key) || item.isNull(key)) {
+            if (required) throw new JSONException(key + " is required");
+            return;
+        }
+        Object value = item.opt(key);
+        if (!(value instanceof String) || (required && ((String) value).trim().isEmpty())) {
+            throw new JSONException(key + " must be " + (required ? "a non-empty string" : "a string"));
+        }
+    }
+
+    private static void requireType(JSONObject item, String key, Class<?> type) throws JSONException {
+        if (item.has(key) && !item.isNull(key) && !type.isInstance(item.opt(key))) {
+            throw new JSONException(key + " has the wrong type");
+        }
     }
 
     public boolean update(long id, JSONObject patch) {

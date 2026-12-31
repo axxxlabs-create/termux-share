@@ -18,11 +18,16 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 import java.util.Collections;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final String ASSET_INDEX = "file:///android_asset/index.html";
+    private static final int IMPORT_BOOKMARKS_REQUEST = 4210;
+    private static final int MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 
     private WebView webView;
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
@@ -121,9 +126,56 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != IMPORT_BOOKMARKS_REQUEST || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        final Uri uri = data.getData();
+        ioExecutor.execute(() -> {
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IllegalArgumentException("Could not open file");
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = in.read(buffer)) != -1) {
+                    if (out.size() + count > MAX_IMPORT_BYTES) throw new IllegalArgumentException("File exceeds 20 MB");
+                    out.write(buffer, 0, count);
+                }
+                int imported = BookmarkDb.get(getApplicationContext()).importBookmarks(
+                        new String(out.toByteArray(), StandardCharsets.UTF_8));
+                String message = "Imported " + imported + " saved item(s)";
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                    if (webView != null) webView.evaluateJavascript("if (typeof loadItems === 'function') loadItems()", null);
+                });
+            } catch (Exception e) {
+                String message = e.getMessage() == null ? "Could not import file" : e.getMessage();
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) Toast.makeText(MainActivity.this, "Import failed: " + message, Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
     private class AxBridge {
         private BookmarkDb db() {
             return BookmarkDb.get(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public void importBookmarks() {
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                try {
+                    Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    picker.addCategory(Intent.CATEGORY_OPENABLE);
+                    picker.setType("*/*");
+                    startActivityForResult(picker, IMPORT_BOOKMARKS_REQUEST);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Unable to open file picker", Toast.LENGTH_LONG).show();
+                }
+            });
         }
 
         @JavascriptInterface

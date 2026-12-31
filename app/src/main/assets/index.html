@@ -80,6 +80,7 @@
       <input type="url" id="urlInput" placeholder="https://example.com" required />
       <button type="submit" class="primary" id="addBtn">Scrape &amp; Save</button>
     </form>
+    <div style="margin-top:8px"><button type="button" id="importBtn">Import bookmarks</button> <span class="count">Import each file once to avoid duplicates.</span></div>
   </header>
 
   <main>
@@ -337,6 +338,7 @@
 
     document.getElementById("searchInput").oninput = () => { offset = 0; loadItems(); };
     document.getElementById("refreshBtn").onclick = loadItems;
+    document.getElementById("importBtn").onclick = () => window.AxBridge.importBookmarks();
     document.getElementById("prevBtn").onclick = () => { offset = Math.max(0, offset - LIMIT); loadItems(); };
     document.getElementById("nextBtn").onclick = () => { offset += LIMIT; loadItems(); };
     document.getElementById("closeBtn").onclick = () => dialog.close();
